@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//ts:defs.bzl", "ts_project")
+load(":mock_transpiler.bzl", "mock")
 
 _ActionInfo = provider("test provider", fields = ["actions", "bin_path"])
 
@@ -142,6 +143,19 @@ def _isolated_typecheck_root_dir_test_impl(ctx):
 
 _isolated_typecheck_root_dir_test = analysistest.make(_isolated_typecheck_root_dir_test_impl)
 
+# A target whose JS comes from a custom transpiler and that emits no declarations only typechecks
+# with tsc, so it gets no --rootDir either
+def _transpiler_typecheck_root_dir_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target_under_test = analysistest.target_under_test(env)
+    mnemonics = [action.mnemonic for action in target_under_test.actions]
+    asserts.false(env, "TsProjectEmit" in mnemonics, "expected no tsc emit action")
+    check = _find_action(env, target_under_test, "TsProjectCheck")
+    asserts.false(env, "--rootDir" in check.argv, "expected no --rootDir on the typecheck action")
+    return analysistest.end(env)
+
+_transpiler_typecheck_root_dir_test = analysistest.make(_transpiler_typecheck_root_dir_test_impl)
+
 def _ts_project_with_flags(name, verbose_flag = None, skip_lib_check_flag = None, generate_tsc_trace_flag = None, **kwargs):
     write_file(
         name = "{}_write".format(name),
@@ -253,10 +267,21 @@ def ts_project_flags_test_suite(name):
         target_under_test = ":isolated_typecheck_root_dir_ts",
     )
 
+    _ts_project_with_flags(
+        name = "transpiler_typecheck_root_dir",
+        tsconfig = {},
+        transpiler = mock,
+    )
+    _transpiler_typecheck_root_dir_test(
+        name = "transpiler_typecheck_root_dir_test",
+        target_under_test = ":transpiler_typecheck_root_dir_ts",
+    )
+
     native.test_suite(
         name = name,
         tests = [
             ":isolated_typecheck_root_dir_test",
+            ":transpiler_typecheck_root_dir_test",
             ":verbose_true_test",
             ":verbose_false_test",
             ":skip_lib_check_always_test",

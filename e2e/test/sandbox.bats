@@ -16,6 +16,9 @@ load "common.bats"
 #     output base, so distinct package dirs keep scenarios from polluting each
 #     other's unpinned globs.
 # See the note in //ts/test:ts_config_test.bzl for the real-world motivation.
+#
+# Scenario 7 is the exception: it guards a leak that rules_ts makes harmless, so
+# its local build (--strategy=TsProjectCheck=local) must succeed as well.
 
 setup() {
 	cd $BATS_FILE_TMPDIR
